@@ -1,0 +1,6 @@
+{
+  "name": "Monitoring Sentimen Publik",
+  "description": "Prototype dashboard interaktif untuk memantau, menyaring, dan menganalisis sentimen publik lintas platform digital beserta peringatan dini tim Humas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
