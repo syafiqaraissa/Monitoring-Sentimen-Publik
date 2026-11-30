@@ -74,6 +74,19 @@ const YOUTUBE_RATE_LIMIT_INFO = 'Kuota bawaan 10.000 unit/hari (~90–95 pencari
 const YOUTUBE_RESTRICTIONS =
   'Video yang menonaktifkan komentar publik mengembalikan hasil kosong; metadata lokasi geografis komentar tidak disediakan API.';
 
+async function safeReadJson<T>(res: Response): Promise<{ data?: T; contentType: string; rawText?: string }> {
+  const contentType = res.headers.get('content-type') || '';
+  const rawText = await res.text();
+  if (!rawText.trim()) {
+    return { contentType, rawText: '' };
+  }
+  try {
+    return { data: JSON.parse(rawText) as T, contentType, rawText };
+  } catch {
+    return { contentType, rawText };
+  }
+}
+
 function buildYouTubeBaseStatus(
   status: IntegrationStatusCode,
   configured: boolean,
@@ -142,8 +155,8 @@ export async function verifyYouTubeIntegration(): Promise<SourceConnectionStatus
     return buildYouTubeBaseStatus(
       'awaiting_credentials',
       false,
-      'Menunggu kredensial YOUTUBE_API_KEY di variabel lingkungan server.',
-      'Tambahkan YOUTUBE_API_KEY pada Secrets/variabel lingkungan server saat kredensial Google Cloud sudah tersedia.'
+      'Variabel lingkungan server YOUTUBE_API_KEY belum dikonfigurasi.',
+      'Tambahkan YOUTUBE_API_KEY di Project Settings → Environment Variables pada Vercel (atau Secrets server) lalu deploy ulang.'
     );
   }
 
@@ -163,17 +176,23 @@ export async function verifyYouTubeIntegration(): Promise<SourceConnectionStatus
       signal: AbortSignal.timeout(7000),
     });
 
+    const parsed = await safeReadJson<YouTubeErrorPayload>(res);
+
     if (!res.ok) {
-      let errPayload: YouTubeErrorPayload | undefined;
-      try {
-        errPayload = (await res.json()) as YouTubeErrorPayload;
-      } catch {
-        // ignore JSON parse failure
-      }
-      const classified = classifyYouTubeError(res.status, errPayload);
+      const classified = classifyYouTubeError(res.status, parsed.data);
       const result = buildYouTubeBaseStatus(classified.status, true, classified.message);
       setCachedVerification(fingerprint, result);
       return result;
+    }
+
+    if (!parsed.data) {
+      const invalidResp = buildYouTubeBaseStatus(
+        'connection_failed',
+        true,
+        `Respons YouTube API bukan JSON yang valid (HTTP ${res.status}, ${parsed.contentType || 'tanpa Content-Type'}).`
+      );
+      setCachedVerification(fingerprint, invalidResp);
+      return invalidResp;
     }
 
     const okStatus = buildYouTubeBaseStatus(
@@ -233,14 +252,10 @@ export async function searchYouTubeComments(params: ConnectorSearchParams): Prom
       signal: AbortSignal.timeout(9000),
     });
 
+    const parsedVideo = await safeReadJson<YouTubeSearchResponse>(videoRes);
+
     if (!videoRes.ok) {
-      let errPayload: YouTubeErrorPayload | undefined;
-      try {
-        errPayload = (await videoRes.json()) as YouTubeErrorPayload;
-      } catch {
-        // ignore
-      }
-      const classified = classifyYouTubeError(videoRes.status, errPayload);
+      const classified = classifyYouTubeError(videoRes.status, parsedVideo.data);
       return {
         sourceStatus: {
           ...buildYouTubeBaseStatus(classified.status, true, classified.message),
@@ -250,7 +265,21 @@ export async function searchYouTubeComments(params: ConnectorSearchParams): Prom
       };
     }
 
-    const videoJson = (await videoRes.json()) as YouTubeSearchResponse;
+    if (!parsedVideo.data) {
+      return {
+        sourceStatus: {
+          ...buildYouTubeBaseStatus(
+            'connection_failed',
+            true,
+            `Respons pencarian YouTube API bukan JSON valid (HTTP ${videoRes.status}).`
+          ),
+          fetchedCount: 0,
+        },
+        items: [],
+      };
+    }
+
+    const videoJson = parsedVideo.data;
     const videos = (videoJson.items || []).filter((v) => v.id?.videoId);
 
     if (videos.length === 0) {
@@ -284,7 +313,9 @@ export async function searchYouTubeComments(params: ConnectorSearchParams): Prom
 
       if (!commentRes.ok) continue;
 
-      const commentJson = (await commentRes.json()) as YouTubeCommentThreadsResponse;
+      const parsedComments = await safeReadJson<YouTubeCommentThreadsResponse>(commentRes);
+      if (!parsedComments.data) continue;
+      const commentJson = parsedComments.data;
       for (const thread of commentJson.items || []) {
         const comment = thread.snippet?.topLevelComment;
         const snippet = comment?.snippet;

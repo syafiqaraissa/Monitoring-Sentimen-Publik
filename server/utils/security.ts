@@ -7,10 +7,10 @@ import type {
 
 export const STATUS_LABELS: Record<IntegrationStatusCode, IntegrationStatusLabel> = {
   not_configured: 'Not configured',
-  awaiting_credentials: 'Awaiting credentials',
+  awaiting_credentials: 'Missing credentials',
   connected: 'Connected',
   access_restricted: 'Access restricted',
-  connection_failed: 'Connection failed',
+  connection_failed: 'Error',
 };
 
 export function sanitizeErrorMessage(err: unknown, secrets: (string | undefined)[]): string {

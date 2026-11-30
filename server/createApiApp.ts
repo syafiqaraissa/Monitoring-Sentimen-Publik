@@ -188,6 +188,22 @@ export function createApiRouter() {
     });
   });
 
+  router.get('/youtube/status', async (_req, res) => {
+    try {
+      const youtube = await verifyYouTubeIntegration();
+      res.status(200).json({
+        youtube,
+        checkedAt: new Date().toISOString(),
+      });
+    } catch {
+      res.status(500).json({ error: 'Gagal memverifikasi status YouTube Data API v3.' });
+    }
+  });
+
+  router.use((_req, res) => {
+    res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
+  });
+
   return router;
 }
 
@@ -200,6 +216,34 @@ export function createApiApp(options?: { mountRootAlias?: boolean }) {
   if (options?.mountRootAlias) {
     app.use('/', router);
   }
+
+  app.use(
+    (
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (!req.path.startsWith('/api') && !options?.mountRootAlias) {
+        next(err);
+        return;
+      }
+      if (res.headersSent) {
+        next(err);
+        return;
+      }
+      const status =
+        typeof (err as { status?: unknown })?.status === 'number'
+          ? ((err as { status: number }).status)
+          : 500;
+      res.status(status).json({
+        error:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Terjadi kesalahan internal pada server API.',
+      });
+    }
+  );
 
   return app;
 }

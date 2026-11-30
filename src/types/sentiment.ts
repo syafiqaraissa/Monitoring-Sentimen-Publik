@@ -35,10 +35,11 @@ export type IntegrationStatusCode =
 
 export type IntegrationStatusLabel =
   | 'Not configured'
-  | 'Awaiting credentials'
+  | 'Checking...'
+  | 'Missing credentials'
   | 'Connected'
   | 'Access restricted'
-  | 'Connection failed'
+  | 'Error'
   | 'Belum terhubung'
   | 'Belum tersedia – akses Research API belum disetujui';
 

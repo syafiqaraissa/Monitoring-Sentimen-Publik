@@ -112,40 +112,51 @@ export const PipelineFlowStrip: React.FC<PipelineFlowStripProps> = ({
         />
       </div>
 
-      {/* 8 Step Cards with Clear Active / Completed / Upcoming Transitions */}
-      <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
+      {/* 8 Step Cards: 4x2 on Desktop, 2 Columns on Tablet, 1 Column on Mobile */}
+      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {STAGES.map((stage, idx) => {
           const isDone = idx < activeIdx || currentPhase === 'completed';
           const isCurrent = idx === activeIdx && currentPhase !== 'completed';
           return (
             <div
               key={stage.phase}
-              className={`rounded-xl p-3.5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+              className={`min-w-0 min-h-[118px] flex flex-col justify-between gap-3 rounded-xl p-4 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                 isCurrent
-                  ? 'liquid-glass-active text-white scale-[1.02] ring-1 ring-[#7DD3FC]/40'
+                  ? 'liquid-glass-active text-white ring-1 ring-[#7DD3FC]/45'
                   : isDone
                   ? 'liquid-glass-subpanel border-[#38BDF8]/35 text-white'
-                  : 'border border-white/8 bg-[#041022]/55 text-[#94A3B8]'
+                  : 'border border-white/10 bg-[#041022]/60 text-[#94A3B8]'
               }`}
             >
-              <div className="flex items-center justify-between gap-2 text-xs font-semibold tabular-nums">
-                <span className={isCurrent ? 'text-white' : 'text-[#38BDF8]'}>
-                  {stage.stepNum}
+              <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                <span
+                  className={`font-heading font-semibold tracking-wide ${
+                    isCurrent ? 'text-white' : 'text-[#38BDF8]'
+                  }`}
+                >
+                  Tahap {stage.stepNum}
                 </span>
-                <span className="text-[11px] font-medium transition-opacity duration-200">
+                <span className="text-[11px] font-medium whitespace-nowrap">
                   {isDone ? (
                     <span className="inline-flex items-center gap-1 text-[#4ADE80]">
-                      <Check className="h-3 w-3" /> Selesai
+                      <Check className="h-3 w-3 shrink-0" /> Selesai
                     </span>
                   ) : isCurrent ? (
                     <span className="text-[#E0F2FE]">Aktif</span>
                   ) : (
-                    'Menunggu'
+                    <span>Menunggu</span>
                   )}
                 </span>
               </div>
-              <p className="mt-1.5 text-sm font-semibold leading-snug text-white">{stage.title}</p>
-              <p className="mt-1 text-xs leading-snug text-[#CBD5E1]/80">{stage.subtitle}</p>
+
+              <div className="min-w-0 space-y-1">
+                <h4 className="font-heading text-sm sm:text-[15px] font-semibold leading-snug text-white">
+                  {stage.title}
+                </h4>
+                <p className="text-xs sm:text-[13px] font-normal leading-relaxed text-[#CBD5E1]/90">
+                  {stage.subtitle}
+                </p>
+              </div>
             </div>
           );
         })}

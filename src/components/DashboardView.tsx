@@ -193,95 +193,111 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Featured Electric-Blue Liquid Glass Target & Live Search Card */}
-      <section className="liquid-glass-hero-card rounded-2xl p-6 text-white relative overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]">
+      <section className="liquid-glass-hero-card rounded-2xl p-5 sm:p-6 lg:p-7 text-white relative overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-[#38BDF8]/20 blur-3xl"
         />
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5 text-xs font-medium text-[#DBEAFE]">
-              <span className="inline-flex items-center gap-1.5 text-[#7DD3FC]">
-                {config.mode === 'realtime' && <Globe className="h-3.5 w-3.5 shrink-0" />}
-                Siklus #<AnimatedNumber value={cycleNumber} durationMs={450} /> ·{' '}
-                {config.mode === 'realtime'
-                  ? 'Mode Data Nyata (API Resmi)'
-                  : 'Mode Simulasi (Data Contoh)'}
-              </span>
-              {config.mode === 'simulation' && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{scenarioMeta.name}</span>
-                </>
-              )}
+        <div className="relative space-y-5">
+          {/* Header Row: Prominent Target Title + Uncrowded Wrapping Action Buttons */}
+          <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#DBEAFE]">
+                <span className="inline-flex items-center gap-1.5 text-[#7DD3FC]">
+                  {config.mode === 'realtime' && <Globe className="h-3.5 w-3.5 shrink-0" />}
+                  Siklus #<AnimatedNumber value={cycleNumber} durationMs={450} />
+                </span>
+                <span aria-hidden="true" className="text-white/35">
+                  ·
+                </span>
+                <span>
+                  {config.mode === 'realtime'
+                    ? 'Mode Data Nyata (API Resmi)'
+                    : `Mode Simulasi (${scenarioMeta.name})`}
+                </span>
+              </div>
+
+              <h3 className="mt-2 font-heading text-xl sm:text-2xl lg:text-[1.75rem] font-bold leading-[1.25] tracking-[-0.02em] text-white break-words">
+                Target Pemantauan:{' '}
+                <span className="text-[#BAE6FD]">{config.keyword || '-'}</span>
+              </h3>
             </div>
 
-            <h3 className="mt-1.5 font-heading text-xl sm:text-3xl font-semibold text-white break-words">
-              Target Pemantauan: {config.keyword || '-'}
-            </h3>
+            <div className="flex flex-wrap items-center gap-2.5 xl:shrink-0 xl:justify-end">
+              <button
+                type="button"
+                onClick={() => onNavigate('simulasi')}
+                className="liquid-glass-pill-btn rounded-xl px-4 py-2 text-xs sm:text-sm font-medium text-white whitespace-nowrap"
+              >
+                Atur Sumber &amp; Mode
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('data')}
+                className="liquid-glass-pill-btn rounded-xl px-4 py-2 text-xs sm:text-sm font-medium text-white whitespace-nowrap"
+              >
+                Periksa Data Bersih
+              </button>
+              <button
+                type="button"
+                onClick={
+                  config.mode === 'realtime' ? () => onExecuteRealSearch() : onRunAuto
+                }
+                disabled={isLoadingReal}
+                className="liquid-glass-active inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-white whitespace-nowrap disabled:opacity-55"
+              >
+                {isLoadingReal ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Mengambil Data...</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5" />
+                    <span>
+                      {config.mode === 'realtime' ? 'Perbarui Data Nyata' : 'Jalankan Simulasi'}
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
 
-            <p className="mt-2 text-sm text-[#E0F2FE] break-words">
-              Sumber Data: {activeSourceLabel} <span aria-hidden="true">·</span> Kategori:{' '}
-              {config.targetCategory}{' '}
-              {config.mode === 'realtime' && (
-                <>
-                  <span aria-hidden="true">·</span> Klasifikasi:{' '}
-                  <span className="font-medium text-[#7DD3FC]">
-                    {sentimentEngine === 'gemini'
-                      ? `Gemini AI (${geminiStatus.model})`
-                      : 'Leksikon Lokal'}
-                  </span>
-                </>
-              )}{' '}
-              <span aria-hidden="true">·</span> Status:{' '}
-              <strong
-                className={`transition-colors duration-300 ${
+          {/* Separated Metadata Strip: Source, Category, Classification, Monitoring Status */}
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 border-t border-white/15 pt-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="min-w-0">
+              <dt className="text-xs font-medium text-[#93C5FD]">Sumber Data</dt>
+              <dd className="mt-1 text-sm font-normal leading-snug text-white break-words">
+                {activeSourceLabel}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-xs font-medium text-[#93C5FD]">Kategori</dt>
+              <dd className="mt-1 text-sm font-normal leading-snug text-white">
+                {config.targetCategory}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-xs font-medium text-[#93C5FD]">Klasifikasi</dt>
+              <dd className="mt-1 text-sm font-normal leading-snug text-[#BAE6FD]">
+                {config.mode === 'realtime'
+                  ? sentimentEngine === 'gemini'
+                    ? `Gemini AI (${geminiStatus.model})`
+                    : 'Leksikon Lokal'
+                  : 'Simulasi Terstruktur'}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-xs font-medium text-[#93C5FD]">Status Pemantauan</dt>
+              <dd
+                className={`mt-1 text-sm font-semibold leading-snug transition-colors duration-300 ${
                   analytics.isAlertTriggered ? 'text-[#FCA5A5]' : 'text-[#86EFAC]'
                 }`}
               >
                 {analytics.isAlertTriggered ? 'Kondisi Krisis (>30%)' : 'Terkendali (<=30%)'}
-              </strong>
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
-            <button
-              type="button"
-              onClick={() => onNavigate('simulasi')}
-              className="liquid-glass-pill-btn rounded-xl px-4 py-2 text-xs sm:text-sm font-medium text-white whitespace-nowrap"
-            >
-              Atur Sumber &amp; Mode
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('data')}
-              className="liquid-glass-pill-btn rounded-xl px-4 py-2 text-xs sm:text-sm font-medium text-white whitespace-nowrap"
-            >
-              Periksa Data Bersih
-            </button>
-            <button
-              type="button"
-              onClick={
-                config.mode === 'realtime' ? () => onExecuteRealSearch() : onRunAuto
-              }
-              disabled={isLoadingReal}
-              className="liquid-glass-active inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-white whitespace-nowrap disabled:opacity-55"
-            >
-              {isLoadingReal ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Mengambil Data...</span>
-                </>
-              ) : (
-                <>
-                  <Play className="h-3.5 w-3.5" />
-                  <span>
-                    {config.mode === 'realtime' ? 'Perbarui Data Nyata' : 'Jalankan Simulasi'}
-                  </span>
-                </>
-              )}
-            </button>
-          </div>
+              </dd>
+            </div>
+          </dl>
         </div>
 
         {/* Live Search Form inside Dashboard when in Real Data Mode */}

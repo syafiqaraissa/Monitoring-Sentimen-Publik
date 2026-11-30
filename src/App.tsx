@@ -90,9 +90,9 @@ const DEFAULT_SOURCE_STATUSES: SourceConnectionStatus[] = [
     requiredEnvVars: [],
     configured: true,
     keywordCommentMonitoringSupported: true,
-    status: 'connected',
-    statusLabel: 'Connected',
-    message: 'Memeriksa status koneksi sumber...',
+    status: 'not_configured',
+    statusLabel: 'Checking...',
+    message: 'Memeriksa status koneksi sumber di server...',
     supportedFunctions: [
       'Pencarian berita publik berdasarkan kata kunci (RSS search)',
       'Nama penerbit resmi, tanggal publikasi, dan tautan artikel asli',
@@ -109,9 +109,9 @@ const DEFAULT_SOURCE_STATUSES: SourceConnectionStatus[] = [
     requiredEnvVars: [],
     configured: true,
     keywordCommentMonitoringSupported: true,
-    status: 'connected',
-    statusLabel: 'Connected',
-    message: 'Memeriksa status koneksi sumber...',
+    status: 'not_configured',
+    statusLabel: 'Checking...',
+    message: 'Memeriksa status koneksi sumber di server...',
     supportedFunctions: [
       'Pengambilan unggahan publik berdasarkan tagar (GET /api/v1/timelines/tag/:hashtag)',
       'Penulis publik, isi status, waktu terbit, dan tautan asli',
@@ -128,9 +128,9 @@ const DEFAULT_SOURCE_STATUSES: SourceConnectionStatus[] = [
     requiredEnvVars: [],
     configured: true,
     keywordCommentMonitoringSupported: true,
-    status: 'connected',
-    statusLabel: 'Connected',
-    message: 'Memeriksa status koneksi sumber...',
+    status: 'not_configured',
+    statusLabel: 'Checking...',
+    message: 'Memeriksa status koneksi sumber di server...',
     supportedFunctions: [
       'Pencarian komentar forum berdasarkan kata kunci & urutan terbaru (search_by_date)',
       'Paginasi halaman hasil komentar',
@@ -147,8 +147,8 @@ const DEFAULT_SOURCE_STATUSES: SourceConnectionStatus[] = [
     requiredEnvVars: ['YOUTUBE_API_KEY'],
     configured: false,
     keywordCommentMonitoringSupported: false,
-    status: 'awaiting_credentials',
-    statusLabel: 'Awaiting credentials',
+    status: 'not_configured',
+    statusLabel: 'Checking...',
     message: 'Memeriksa konfigurasi YOUTUBE_API_KEY di server...',
     supportedFunctions: [
       'Pencarian video publik berdasarkan kata kunci (search.list — 100 unit kuota)',
@@ -168,8 +168,8 @@ const DEFAULT_SOURCE_STATUSES: SourceConnectionStatus[] = [
     requiredEnvVars: ['X_BEARER_TOKEN'],
     configured: false,
     keywordCommentMonitoringSupported: false,
-    status: 'awaiting_credentials',
-    statusLabel: 'Awaiting credentials',
+    status: 'not_configured',
+    statusLabel: 'Checking...',
     message: 'Memeriksa konfigurasi X_BEARER_TOKEN di server...',
     supportedFunctions: [
       'Pencarian unggahan publik 7 hari terakhir (GET https://api.x.com/2/tweets/search/recent)',
@@ -238,6 +238,37 @@ const WORKSPACE_TABS: {
   { id: 'data', label: 'Data & Pembersihan', icon: Database },
   { id: 'klarifikasi', label: 'Klarifikasi Humas', icon: FileEdit },
 ];
+
+async function parseApiJsonResponse<T>(response: Response, endpointLabel: string): Promise<T> {
+  const contentType = response.headers.get('content-type') || '';
+  const rawText = await response.text();
+  const isJsonType = contentType.toLowerCase().includes('application/json');
+
+  let parsed: (T & { error?: string }) | null = null;
+  if (rawText.trim().length > 0 && (isJsonType || rawText.trim().startsWith('{') || rawText.trim().startsWith('['))) {
+    try {
+      parsed = JSON.parse(rawText) as T & { error?: string };
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (!parsed) {
+    throw new Error(
+      `Endpoint ${endpointLabel} mengembalikan respons non-JSON (HTTP ${response.status}${
+        contentType ? `, ${contentType}` : ''
+      }). Pastikan server API backend aktif dan routing /api tidak mengembalikan HTML/404.`
+    );
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      parsed.error || `Permintaan ke ${endpointLabel} gagal (HTTP ${response.status}).`
+    );
+  }
+
+  return parsed;
+}
 
 export default function App() {
   const [isDashboardOpen, setIsDashboardOpen] = useState(false);
@@ -362,19 +393,42 @@ export default function App() {
   // Load real source statuses from backend when dashboard opens
   useEffect(() => {
     if (!isDashboardOpen) return;
+    let cancelled = false;
     fetch('/api/sources/status')
-      .then((r) => (r.ok ? r.json() : null))
+      .then((res) =>
+        parseApiJsonResponse<{
+          sources?: SourceConnectionStatus[];
+          geminiStatus?: GeminiClassifierStatus;
+        }>(res, '/api/sources/status')
+      )
       .then((data) => {
-        if (data && Array.isArray(data.sources)) {
+        if (cancelled) return;
+        if (Array.isArray(data.sources)) {
           setSourceStatuses(filterVisibleSourceStatuses(data.sources));
         }
-        if (data && data.geminiStatus) {
+        if (data.geminiStatus) {
           setGeminiStatus(data.geminiStatus);
         }
       })
-      .catch(() => {
-        // Keep status check quiet if offline
+      .catch((err) => {
+        if (cancelled) return;
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Tidak dapat terhubung ke endpoint /api/sources/status.';
+        setSourceStatuses((prev) =>
+          prev.map((src) => ({
+            ...src,
+            status: 'connection_failed',
+            statusLabel: 'Error',
+            keywordCommentMonitoringSupported: false,
+            message: msg,
+          }))
+        );
       });
+    return () => {
+      cancelled = true;
+    };
   }, [isDashboardOpen]);
 
   const pushThresholdNotification = useCallback(
@@ -506,10 +560,10 @@ export default function App() {
           signal: controller.signal,
         });
 
-        const payload = (await response.json()) as RealSearchApiResponse & { error?: string };
-        if (!response.ok) {
-          throw new Error(payload.error || `Gagal mengambil data (HTTP ${response.status}).`);
-        }
+        const payload = await parseApiJsonResponse<RealSearchApiResponse & { error?: string }>(
+          response,
+          '/api/monitoring/search'
+        );
 
         setPipelinePhase('classifying');
         setSourceStatuses(filterVisibleSourceStatuses(payload.sourceStatuses));
@@ -939,9 +993,9 @@ export default function App() {
         </>
       ) : (
         <div className="animate-screen-enter">
-          <main className="pt-20 sm:pt-24 pb-12 sm:pb-16 px-3 sm:px-8 lg:px-12">
-            <section id="ruang-kerja" className="mx-auto max-w-[1400px]">
-              <div className="liquid-glass-shell rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 lg:p-8">
+          <main className="pt-20 sm:pt-24 pb-12 sm:pb-16 px-3 sm:px-6 lg:px-8">
+            <section id="ruang-kerja" className="mx-auto max-w-[1560px]">
+              <div className="liquid-glass-shell rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-7">
                 {/* Top Workspace Header + Mode & Scenario Switcher */}
                 <div className="flex flex-col gap-5 border-b border-white/12 pb-6 lg:flex-row lg:items-end lg:justify-between">
                   <div className="min-w-0">
@@ -1068,9 +1122,9 @@ export default function App() {
                   </div>
                 )}
 
-                {/* App Shell Layout: Glass Left Rail (Desktop) + Scrollable Tab Bar (Mobile) */}
-                <div className="mt-6 grid grid-cols-1 gap-5 lg:gap-6 lg:grid-cols-12 lg:items-start">
-                  <aside className="min-w-0 lg:col-span-3 space-y-4">
+                {/* App Shell Layout: Balanced 248px Glass Left Rail (Desktop) + Scrollable Tab Bar (Mobile) */}
+                <div className="mt-6 flex flex-col gap-5 lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-6 lg:items-start">
+                  <aside className="min-w-0 space-y-4">
                     <nav
                       aria-label="Menu ruang kerja monitoring"
                       className="liquid-glass-panel rounded-2xl p-2 flex lg:flex-col gap-1.5 overflow-x-auto max-w-full"
@@ -1083,7 +1137,7 @@ export default function App() {
                             key={tab.id}
                             type="button"
                             onClick={() => setActiveTab(tab.id)}
-                            className={`flex items-center gap-3 rounded-xl px-3.5 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 lg:shrink text-left ${
+                            className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 lg:shrink text-left ${
                               isActive
                                 ? 'liquid-glass-active text-white'
                                 : 'glass-nav-btn text-[#CBD5E1] hover:text-white'
@@ -1103,24 +1157,24 @@ export default function App() {
                     {/* Compact Glass Cycle Summary inside Sidebar on Desktop */}
                     <div className="hidden lg:block liquid-glass-panel rounded-2xl p-4 space-y-3">
                       <p className="text-xs font-semibold text-[#38BDF8]">Ringkasan Siklus Aktif</p>
-                      <div className="space-y-2 text-xs">
-                        <div className="flex justify-between">
+                      <div className="space-y-2.5 text-[13px]">
+                        <div className="flex items-center justify-between gap-2">
                           <span className="text-[#94A3B8]">Mode Data</span>
-                          <span className="font-semibold text-white">
+                          <span className="font-medium text-white">
                             {config.mode === 'realtime' ? 'Data Nyata' : 'Simulasi'}
                           </span>
                         </div>
-                        <div className="flex justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <span className="text-[#94A3B8]">Data Bersih</span>
-                          <span className="font-bold text-white tabular-nums">
+                          <span className="font-semibold text-white tabular-nums">
                             <AnimatedNumber value={analytics.totalClean} resetKey={metricResetKey} />{' '}
                             entri
                           </span>
                         </div>
-                        <div className="flex justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <span className="text-[#94A3B8]">Sentimen Negatif</span>
                           <span
-                            className={`font-bold tabular-nums transition-colors duration-300 ${
+                            className={`font-semibold tabular-nums transition-colors duration-300 ${
                               analytics.isAlertTriggered ? 'text-[#F87171]' : 'text-[#4ADE80]'
                             }`}
                           >
@@ -1132,9 +1186,9 @@ export default function App() {
                             />
                           </span>
                         </div>
-                        <div className="flex justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <span className="text-[#94A3B8]">Status Ambang</span>
-                          <span className="font-semibold text-white">
+                          <span className="font-medium text-white">
                             {analytics.isAlertTriggered ? 'Krisis (>30%)' : 'Terkendali'}
                           </span>
                         </div>
@@ -1151,7 +1205,7 @@ export default function App() {
                   </aside>
 
                   {/* Main Workspace Viewport with Smooth Tab Transition */}
-                  <div key={activeTab} className="tab-panel-enter lg:col-span-9 min-w-0">
+                  <div key={activeTab} className="tab-panel-enter min-w-0">
                     {activeTab === 'dashboard' && (
                       <DashboardView
                         config={config}
