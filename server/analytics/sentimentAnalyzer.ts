@@ -177,16 +177,18 @@ export async function analyzeRealFetchedData(
   keyword: string
 ): Promise<AnalyzedRealDataResult> {
   const seenContent = new Set<string>();
+  const seenCleanIds = new Set<string>();
   const authorCounts = new Map<string, number>();
   const cleanRawItems: { item: RawFetchedItem; sentiment: SentimentLabel }[] = [];
   const removedRecords: RemovedRecord[] = [];
 
   for (const item of rawItems) {
     const timeLabel = formatClockWib(item.publishedMs);
+    const nextRemovedId = () => `rm-${item.id}-${removedRecords.length}`;
     const isSpam = SPAM_PATTERNS.some((re) => re.test(item.content));
     if (isSpam) {
       removedRecords.push({
-        id: `rm-${item.id}`,
+        id: nextRemovedId(),
         platform: item.platform,
         author: item.author,
         content: item.content,
@@ -200,7 +202,7 @@ export async function analyzeRealFetchedData(
     const fingerprint = normalizeFingerprint(item.content);
     if (!fingerprint || seenContent.has(fingerprint)) {
       removedRecords.push({
-        id: `rm-${item.id}`,
+        id: nextRemovedId(),
         platform: item.platform,
         author: item.author,
         content: item.content,
@@ -217,7 +219,7 @@ export async function analyzeRealFetchedData(
     authorCounts.set(authorKey, prevCount + 1);
     if (item.sourceId !== 'google_news' && prevCount >= 3) {
       removedRecords.push({
-        id: `rm-${item.id}`,
+        id: nextRemovedId(),
         platform: item.platform,
         author: item.author,
         content: item.content,
@@ -228,9 +230,15 @@ export async function analyzeRealFetchedData(
       continue;
     }
 
+    let uniqueItem = item;
+    if (seenCleanIds.has(item.id)) {
+      uniqueItem = { ...item, id: `${item.id}-${cleanRawItems.length}` };
+    }
+    seenCleanIds.add(uniqueItem.id);
+
     cleanRawItems.push({
-      item,
-      sentiment: classifySentiment(`${item.postTitle} ${item.content}`),
+      item: uniqueItem,
+      sentiment: classifySentiment(`${uniqueItem.postTitle} ${uniqueItem.content}`),
     });
   }
 

@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import type {
   ConnectorResult,
   ConnectorSearchParams,
@@ -118,8 +119,13 @@ export async function searchGoogleNews(params: ConnectorSearchParams): Promise<C
       const parsedDate = pubDateRaw ? new Date(pubDateRaw) : new Date();
       const validMs = Number.isNaN(parsedDate.getTime()) ? Date.now() : parsedDate.getTime();
 
+      const uniqueHash = createHash('sha256')
+        .update(`${guid}|${safeLink}|${cleanTitle}`)
+        .digest('base64url')
+        .slice(0, 16);
+
       allParsed.push({
-        id: `gn-${Buffer.from(guid).toString('base64').slice(0, 18)}`,
+        id: `gn-${uniqueHash}`,
         sourceId: 'google_news',
         platform: 'Google Berita',
         author: sourceName,
